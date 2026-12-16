@@ -1274,6 +1274,27 @@ describe("responsesSSEToAnthropicSSE", () => {
     expect(cancelled).toBe(true);
   });
 
+  it("still ends a stalled stream cleanly when cancelling the upstream rejects", async () => {
+    let cancelled = false;
+    const source = new ReadableStream<Uint8Array>({
+      cancel() {
+        cancelled = true;
+        throw new Error("upstream cancel failed");
+      },
+    });
+    const reasons: string[] = [];
+    const out = await collect(
+      responsesSSEToAnthropicSSE(source, "grok-4.5", undefined, {
+        idleTimeoutMs: 25,
+        onAbnormalEnd: (reason) => reasons.push(reason),
+      }),
+    );
+    expect(out).toContain('"type":"overloaded_error"');
+    expect(out).not.toContain("upstream cancel failed");
+    expect(reasons).toEqual(["stalled"]);
+    expect(cancelled).toBe(true);
+  });
+
   it("lazily opens a text block when output_text.delta arrives without output_item.added", async () => {
     const source = sourceFrom([
       { type: "response.created", response: { id: "r", model: "gpt-5.5" } },

@@ -176,6 +176,28 @@ describe("chatCompletionsStreamToMessagesStream", () => {
     expect(cancelled).toBe(true);
   });
 
+  it("still ends a stalled stream cleanly when cancelling the upstream rejects", async () => {
+    const reasons: string[] = [];
+    let cancelled = false;
+    const input = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise(() => {});
+      },
+      cancel() {
+        cancelled = true;
+        throw new Error("upstream cancel failed");
+      },
+    });
+    const text = await new Response(
+      chatCompletionsStreamToMessagesStream(input, { idleTimeoutMs: 25, onAbnormalEnd: (r) => reasons.push(r) }),
+    ).text();
+
+    expect(text).toContain('"type":"overloaded_error"');
+    expect(text).not.toContain("upstream cancel failed");
+    expect(reasons).toEqual(["stalled"]);
+    expect(cancelled).toBe(true);
+  });
+
   it("closes normally when it stalls after a finish_reason (only the usage chunk is missing)", async () => {
     const reasons: string[] = [];
     const first = new TextEncoder().encode(
